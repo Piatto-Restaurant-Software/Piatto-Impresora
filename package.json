@@ -5,6 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
     "debug": "electron --inspect=9229 .",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",

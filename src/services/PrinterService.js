@@ -1,20 +1,30 @@
-const { exec } = require("child_process");
+const { exec, execFile } = require("child_process");
 const os = require("os");
+const {
+  evaluarConexion,
+  buildFactsScript,
+  parseFacts,
+} = require("./printerConnection");
+
+// PowerShell solo recolecta hechos (JSON); la decision la toma evaluarConexion.
+function consultarConexionWindows(printerName) {
+  return new Promise((resolve) => {
+    execFile(
+      "powershell",
+      ["-NoProfile", "-NonInteractive", "-Command", buildFactsScript(printerName)],
+      { timeout: 15000, windowsHide: true },
+      (error, stdout) => {
+        if (error) return resolve(false);
+        resolve(evaluarConexion(parseFacts(stdout)));
+      }
+    );
+  });
+}
 
 class PrinterService {
-  // Detecta estado de impresora WINDOWS usando Get-WmiObject
+  // Detecta estado de impresora WINDOWS: PowerShell recolecta hechos, la decision es JS puro
   async isPrinterConnectedWindows(printerName) {
-    return new Promise((resolve) => {
-      exec(
-        `powershell -Command "$printer = Get-WmiObject -Query \\"SELECT * FROM Win32_Printer WHERE Name = '${printerName.replace(
-          /'/g,
-          "''"
-        )}'\\"; if ($printer) { $port = Get-PrinterPort -Name $printer.PortName; $usbDevice = Get-PnpDevice -PresentOnly | Where-Object { $_.DeviceID -match $port.Name.Replace('COM','USB') -or $_.Name -match $printer.DriverName }; if (($port.Name -match 'USB' -or $usbDevice) -and !$printer.WorkOffline) { exit 0 } else { exit 1 } } else { exit 2 }"`,
-        (error) => {
-          resolve(error === null);
-        }
-      );
-    });
+    return consultarConexionWindows(printerName);
   }
 
   // Detecta estado de impresora MACOS
@@ -153,36 +163,7 @@ class PrinterService {
   }
 
   static async isPrinterPhysicallyConnectedWindows(printerName) {
-    return new Promise((resolve) => {
-      const sanitizedName = printerName.replace(/'/g, "''");
-
-      const psCommand = `
-      $printer = Get-WmiObject -Query "SELECT * FROM Win32_Printer WHERE Name = '${sanitizedName}'";
-      if ($printer) {
-        $port = Get-PrinterPort -Name $printer.PortName;
-        $usbDevice = Get-PnpDevice -PresentOnly | Where-Object {
-          $_.DeviceID -match $port.Name.Replace('COM','USB') -or $_.Name -match $printer.DriverName
-        };
-        if (($port.Name -match 'USB' -or $usbDevice) -and -not $printer.WorkOffline) {
-          exit 0
-        } else {
-          exit 1
-        }
-      } else {
-        exit 2
-      }
-    `
-        .replace(/\n/g, "")
-        .replace(/"/g, '\\"');
-
-      const fullCommand = `powershell -Command "${psCommand}"`;
-
-      exec(fullCommand, (error) => {
-        // error === null → exit 0 → conectada
-        // error !== null → exit 1 o 2 → no conectada o no existe
-        resolve(error === null);
-      });
-    });
+    return consultarConexionWindows(printerName);
   }
 
   // Función auxiliar para obtener impresoras con trabajos activos

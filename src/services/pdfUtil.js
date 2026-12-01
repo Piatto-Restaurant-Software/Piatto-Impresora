@@ -2,6 +2,10 @@ const fs = require("fs");
 const path = require("path");
 const { exec } = require("child_process");
 const os = require("os");
+const {
+  PRINT_RAW_TIMEOUT_MS,
+  formatPrintError,
+} = require("./printerConnection");
 
 const {
   COMPROBANTE_CREDITO_FISCAL,
@@ -494,21 +498,22 @@ async function printTicketWindows(
     const { execFile } = require("child_process");
 
     await new Promise((resolve, reject) => {
-      execFile(printExe, [printerName, tempFile], (error, stdout, stderr) => {
-        try {
-          fs.unlinkSync(tempFile);
-        } catch (e) {} // Limpiar archivo temporal
-        if (error) {
-          console.error("Error al imprimir en Windows:", error, stderr);
-          return reject(
-            new Error(
-              `No se pudo imprimir en ${printerName}: ${error.message}`,
-            ),
-          );
-        }
-        console.log(`Ticket enviado a ${printerName}`);
-        resolve();
-      });
+      execFile(
+        printExe,
+        [printerName, tempFile],
+        { timeout: PRINT_RAW_TIMEOUT_MS, killSignal: "SIGKILL", windowsHide: true },
+        (error, stdout, stderr) => {
+          try {
+            fs.unlinkSync(tempFile);
+          } catch (e) {} // Limpiar archivo temporal
+          if (error) {
+            console.error("Error al imprimir en Windows:", error, stderr);
+            return reject(formatPrintError(printerName, error, stderr));
+          }
+          console.log(`Ticket enviado a ${printerName}`);
+          resolve();
+        },
+      );
     });
   } catch (error) {
     console.error("Error en printTicketWindows:", error);
