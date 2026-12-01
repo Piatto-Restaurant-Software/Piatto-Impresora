@@ -18,6 +18,11 @@ const {
   EL_SALVADOR,
 } = require("../constants/pais-constant");
 
+const {
+  resumenRedondeoPrecuenta,
+  resumenRedondeoCierre,
+} = require("./redondeoUtil");
+
 // Variables para almacenar las rutas (se establecerán desde main.js)
 let outputDir;
 let outputPath;
@@ -595,9 +600,14 @@ async function designPreBillUnix(printer, ticketData, translations) {
   // Totales
   b += JUSTIFY_RIGHT;
   b += `${translations.subtotal}: $${ticketData.subtotal.toFixed(2)}\n`;
+
+  // Redondeo (solo si la API envía las claves): línea antes del Total
+  const redondeo = resumenRedondeoPrecuenta(ticketData, "$");
+  if (redondeo.lineaRedondeo) b += `${redondeo.lineaRedondeo}\n`;
+  const totalPrecuenta = redondeo.totalImpreso ?? ticketData.total;
   b +=
     TEXT_BOLD_LARGE +
-    `${translations.total}: $${ticketData.total.toFixed(2)}\n` +
+    `${translations.total}: $${totalPrecuenta.toFixed(2)}\n` +
     TEXT_NORMAL;
 
   // Pie de página
@@ -709,9 +719,20 @@ async function designPreBillWindows(printer, ticketData, translations) {
   }
 
   b += `${translations.tip}: ${ticketData.simbolo_moneda}${ticketData.propina_predeterminada}\n`;
+
+  // Redondeo (solo si la API envía las claves): línea tras la propina, antes del Total
+  const redondeo = resumenRedondeoPrecuenta(
+    ticketData,
+    ticketData.simbolo_moneda,
+  );
+  if (redondeo.lineaRedondeo) b += `${redondeo.lineaRedondeo}\n`;
+  const totalPrecuenta =
+    redondeo.totalImpreso !== null
+      ? redondeo.totalImpreso.toFixed(2)
+      : ticketData.total;
   b +=
     TEXT_BOLD_LARGE +
-    `${translations.total}: ${ticketData.simbolo_moneda}${ticketData.total}\n` +
+    `${translations.total}: ${ticketData.simbolo_moneda}${totalPrecuenta}\n` +
     TEXT_NORMAL;
 
   // Pie del ticket
@@ -1075,11 +1096,21 @@ async function designFullTicket(
   // await printer.write(
   //   `Impuesto: ${ticketData.simbolo_moneda}${ticketData.cuenta_venta.propina_predeterminada.toFixed(2)}\n`
   // );
+
+  // Redondeo (solo si la API envía las claves): línea tras la propina, antes del Total
+  const redondeo = resumenRedondeoCierre(
+    ticketData.cuenta_venta,
+    ticketData.simbolo_moneda,
+  );
+  if (redondeo.lineaRedondeo) {
+    await printer.write(`${redondeo.lineaRedondeo}\n`);
+  }
+  const totalTicket = redondeo.totalImpreso ?? ticketData.cuenta_venta.total;
   await printer.write("\x1B\x21\x30"); // Texto grande
   await printer.write(
     `${translations.total}: ${
       ticketData.simbolo_moneda
-    }${ticketData.cuenta_venta.total.toFixed(2)}\n`,
+    }${totalTicket.toFixed(2)}\n`,
   );
   await printer.write("\x1B\x21\x00"); // Texto normal
 
